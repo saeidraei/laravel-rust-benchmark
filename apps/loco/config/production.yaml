@@ -1,0 +1,40 @@
+logger:
+  enable: false
+  pretty_backtrace: false
+  level: error
+  format: compact
+
+server:
+  port: <%= get_env(name="PORT", default="5150") %>
+  binding: 127.0.0.1
+  host: http://127.0.0.1
+  ident: ""
+  middlewares:
+    limit_payload:
+      enable: false
+    catch_panic:
+      enable: false
+    etag:
+      enable: false
+    logger:
+      enable: false
+    request_id:
+      enable: false
+    fallback:
+      enable: false
+    forgery_protection:
+      enable: false
+
+workers:
+  mode: ForegroundBlocking
+
+database:
+  uri: <%= get_env(name="DATABASE_URL") %>
+  enable_logging: false
+  connect_timeout: 5000
+  idle_timeout: 600000
+  min_connections: 16
+  max_connections: 16
+  auto_migrate: false
+  dangerously_truncate: false
+  dangerously_recreate: false

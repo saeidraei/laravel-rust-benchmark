@@ -1,0 +1,9 @@
+target/
+node_modules/
+.env
+db/pgdata/
+db/*.sqlite*
+db/seed.sql
+db/pg.log
+results/*.log
+.DS_Store
