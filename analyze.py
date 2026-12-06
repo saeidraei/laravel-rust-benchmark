@@ -4,7 +4,14 @@ import json, os, statistics as st, csv, math
 from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
-rows = [json.loads(l) for l in open(os.path.join(ROOT, "raw.jsonl"))]
+# Each results file is one pass (the forward pass and the reverse-order pass); a row's "round" is made unique per file.
+FILES = [f for f in ("raw.jsonl", "raw_reverse.jsonl") if os.path.exists(os.path.join(ROOT, f))]
+rows = []
+for i, fn in enumerate(FILES):
+    for l in open(os.path.join(ROOT, fn)):
+        r = json.loads(l)
+        r["round"] = f"{fn}:{r['round']}"
+        rows.append(r)
 APPS = ["laravel", "axum", "actix", "rocket", "loco", "axum-tuned"]
 LABEL = {"laravel": "Laravel Rust", "axum": "Axum", "actix": "Actix Web", "rocket": "Rocket",
          "loco": "Loco", "axum-tuned": "Axum (tuned pool)*"}
@@ -40,7 +47,7 @@ with open(os.path.join(ROOT, "summary.csv"), "w", newline="") as f:
                         round(a["p50"], 3), round(a["p99"], 3), round(a["rss"], 1), round(cpu), round(a["eff"]),
                         a["non2xx"], round(a["idle"], 1), round(a["startup"])])
 
-out = []
+out = [f"Passes combined: {', '.join(FILES)} (values are the median of passes; with two passes, the mean)\n"]
 out.append("## Throughput (req/s, median of rounds; higher is better)\n")
 out.append("| Framework | " + " | ".join(TNAME[t] for t in TESTS) + " |")
 out.append("|---|" + "---:|" * len(TESTS))
@@ -81,7 +88,18 @@ out.append("|---:|---|---:|---:|")
 for i, app in enumerate(sorted(APPS, key=lambda a: -scores[a]), 1):
     out.append(f"| {i} | {LABEL[app]} | {scores[app]:.1f} | {scores[app+'_db']:.1f} |")
 out.append("\n\\* Axum (tuned pool) = the same Axum app with sqlx `test_before_acquire(false)`, the pool setting Laravel Rust uses by default. Shown for reference, not ranked against the defaults.")
-out.append(f"\nMax run-to-run spread across all cells: {max(a['spread'] for a in agg.values()):.1f}%; total non-2xx responses: {sum(a['non2xx'] for a in agg.values())}")
+# per-pass leader for each test (five real frameworks)
+out.append("\n## Leader of each test, per pass\n")
+out.append("| Test | " + " | ".join(FILES) + " |")
+out.append("|---|" + "---|" * len(FILES))
+for db, ep in TESTS:
+    cells = []
+    for fn in FILES:
+        cand = [(r["rps"], r["app"]) for r in rows if r["round"].startswith(fn) and r["db"] == db and r["endpoint"] == ep and r["app"] != "axum-tuned"]
+        cand.sort(reverse=True)
+        cells.append(f"{LABEL[cand[0][1]]} ({cand[0][0]:,.0f}, +{(cand[0][0]/cand[1][0]-1)*100:.0f}% over {LABEL[cand[1][1]]})")
+    out.append(f"| {TNAME[(db, ep)]} | " + " | ".join(cells) + " |")
+out.append(f"\nMax run-to-run spread across all cells: {max(a['spread'] for a in agg.values()):.1f}% (difference between passes relative to their median); total non-2xx responses: {sum(a['non2xx'] for a in agg.values())}")
 md = "\n".join(out)
 open(os.path.join(ROOT, "summary.md"), "w").write(md)
 json.dump({f"{k[0]}|{k[1]}|{k[2]}": v for k, v in agg.items()}, open(os.path.join(ROOT, "agg.json"), "w"), indent=1)

@@ -121,7 +121,8 @@ def main():
     random.seed(7)
     for rnd in range(1, rounds + 1):
         order = apps[:]
-        random.shuffle(order)
+        if not os.environ.get("FIXED_ORDER"):  # FIXED_ORDER=1 runs apps exactly in the order given on the command line
+            random.shuffle(order)
         for app in order:
             for db in ("postgres", "sqlite"):
                 run_app(app, db, rnd)

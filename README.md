@@ -4,24 +4,24 @@ A reproducible benchmark comparing **Laravel Rust** (`laravel-rust` 0.2.0 beta, 
 
 **Full write-up and caveats:** [`results/REPORT.md`](results/REPORT.md)
 
-## Result in one table (requests/second, higher is better)
+## Result in one table (requests/second, mean of two passes in opposite orders; higher is better)
 
 | | Plaintext | JSON | PG 1 row | PG 20 rows | SQLite 1 row | SQLite 20 rows |
 |---|---:|---:|---:|---:|---:|---:|
-| **Laravel Rust** | 211k | 211k | **92k** | **56k** | **122k** | **13.1k** |
-| Axum 0.8 | 214k | 213k | 52k | 41k | 112k | 11.8k |
-| Rocket 0.5 | 201k | 202k | 51k | 37k | 102k | 11.6k |
-| Actix Web 4 | 202k | 205k | 49k | 37k | 88k | 11.2k |
-| Loco 1.4 | 183k | 214k | 50k | 30k | 25k | 8.4k |
+| **Laravel Rust** | 211k | 209k | **86k** | **52k** | **119k** | **13.2k** |
+| Axum 0.8 | 216k | 215k | 51k | 40k | 111k | 11.8k |
+| Rocket 0.5 | 198k | 201k | 50k | 36k | 99k | 11.5k |
+| Actix Web 4 | 204k | 206k | 49k | 36k | 89k | 11.4k |
+| Loco 1.4 | 198k | 213k | 50k | 32k | 25k | 8.4k |
 
-**Winner: Laravel Rust.** It places first in every database test and ties the others on raw HTTP. It's built on Axum, so the lead comes from its database-layer defaults:
+**Winner: Laravel Rust.** It places first in every database test in both run orders, and ties the others on raw HTTP. It's built on Axum, so the lead comes from its database-layer defaults:
 
 - no SQLx ping on every connection checkout
 - a "parking" layer that skips the pool round trip
 
-Setting just the first of these on plain Axum closes about half the Postgres gap (see `apps/axum-tuned`).
+Setting just the first of these on plain Axum closes about half the Postgres gap (49% single-row, 46% page; see `apps/axum-tuned`). Laravel Rust got no build or middleware advantage: it used its starter's default release profile (no LTO) and kept its global middleware.
 
-Run on one Apple M4 MacBook Air (fanless) with the load generator on the same machine: one pass of short bursts with cool-downs. Treat differences under ~5% as noise. All caveats are in the report.
+Run on one Apple M4 MacBook Air (fanless) with the load generator on the same machine: two passes in opposite app orders, short bursts with cool-downs. Treat differences under ~10% as noise. All caveats are in the report.
 
 ## Layout
 
@@ -46,10 +46,11 @@ Requirements:
 ```bash
 ./db/setup.sh                      # local Postgres on :5432 + db/bench.sqlite, same 10k rows
 for a in laravel axum actix rocket loco; do (cd apps/$a && cargo build --release); done
-WARM=2 DUR=6 COOL=15 python3 bench.py 1   # ~12 min; laptop-friendly settings used for the published numbers
-python3 analyze.py                 # writes results/summary.{md,csv}
+WARM=2 DUR=6 COOL=15 python3 bench.py 1   # pass 1, ~12 min; laptop-friendly settings used for the published numbers
+FIXED_ORDER=1 OUT=results/raw_reverse.jsonl WARM=2 DUR=6 COOL=15 python3 bench.py 1 actix axum rocket axum-tuned laravel loco   # pass 2, reverse order
+python3 analyze.py                 # combines both passes into results/summary.{md,csv}
 ```
 
-`bench.py` appends to `results/raw.jsonl`. Move the existing file away first if you want a clean run. On a machine with active cooling, the defaults (`python3 bench.py 3`: 3 rounds, 5 s warmup + 15 s per test) give more stable numbers.
+`bench.py` appends to `results/raw.jsonl` (or `$OUT`). Move the existing files away first if you want a clean run. On a machine with active cooling, the defaults (`python3 bench.py 3`: 3 rounds, 5 s warmup + 15 s per test) give more stable numbers.
 
-Each app was built by an AI coding agent (Claude) from `SPEC.md`. Corrections and PRs from framework authors are welcome.
+Each app was built by an AI coding agent (Claude) from `SPEC.md`, then reviewed. Corrections and PRs from framework authors are welcome.
